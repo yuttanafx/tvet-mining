@@ -84,7 +84,10 @@
             <button class="btn btn-claim" id="claimBtn" onclick="claimReward()">Receive a carbon credit award.</button>
         </div>
         <div class="bottom-area">
-            <button class="btn-reset" onclick="resetUnclaimed()">รีเซตเหรียญที่ยังไม่โอน</button>
+            <div style="display:flex; gap:6px;">
+                <button class="btn-reset" onclick="resetUnclaimed()">รีเซตเหรียญที่ยังไม่โอน</button>
+                <button class="btn-reset" style="color:#a78bfa; border-color:rgba(130,71,229,0.5);" onclick="requestWalletChange()">ขอเปลี่ยนกระเป๋า</button>
+            </div>
             <div id="walletAddress" style="font-size:11px; margin-bottom:6px;">The bag has not been connected yet.</div>
             <div class="token-address-badge-bottom">
                 <div class="contract-info-box" onclick="cpContract()">
@@ -169,6 +172,13 @@
             if (!confirm("ลบเหรียญที่ยังไม่ได้โอนเข้ากระเป๋า และหยุดขุด?\nยอดจะหายและโอนไม่ได้อีก")) return;
             try { await checkSavedTx(); await sync("reset"); alert("รีเซตแล้ว"); }
             catch (e) { alert("รีเซตไม่สำเร็จ: " + e.message); }
+        }
+
+        async function requestWalletChange() {
+            const newWallet = (prompt("ใส่ที่อยู่กระเป๋าใหม่ (0x...)") || "").trim();
+            if (!newWallet) return;
+            try { await api("/api/mine", { action: "requestWallet", newWallet }); alert("ส่งคำขอแล้ว รอแอดมินอนุมัติ"); }
+            catch (e) { alert("ส่งคำขอไม่สำเร็จ: " + e.message); }
         }
 
         async function connWallet(){ 
