@@ -29,6 +29,7 @@
         .contract-label { font-weight: bold; color: #fbbf24; font-size: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
         .token-info-text { color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 10px; margin-top: 1px; }
         .btn-add-token-bottom { background: linear-gradient(135deg, #8247e5 0%, #6326c7 100%); color: #ffffff; border: none; padding: 5px 8px; font-size: 9px; font-weight: bold; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); transition: all 0.2s; white-space: nowrap; }
+        .btn-reset { width: 100%; margin-top: 6px; padding: 6px; font-size: 11px; font-weight: bold; border-radius: 8px; cursor: pointer; background: transparent; color: #f87171; border: 1px solid rgba(239, 68, 68, 0.5); }
         .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #06182e; overflow: hidden; display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 20px; box-sizing: border-box; }
         .login-box { background: rgba(6, 24, 40, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(159, 243, 208, 0.5); border-radius: 20px; padding: 25px 20px; width: 100%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
         .input-field { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.4); color: #ffffff; font-size: 14px; box-sizing: border-box; margin-bottom: 10px; }
@@ -91,6 +92,7 @@
                 </div>
                 <button class="btn-add-token-bottom" onclick="addTokenManual()">+ Add reward storage TVE</button>
             </div>
+            <button class="btn-reset" onclick="resetUnclaimed()">รีเซตเหรียญที่ยังไม่โอน</button>
         </div>
     </div>
     <script>
@@ -127,6 +129,7 @@
                 document.getElementById("loginSection").style.display = "none";
                 document.getElementById("currentLoggedUser").innerText = u;
                 fetchChain();
+                checkSavedTx();
             } catch (e) { await firebase.auth().signOut(); alert("เข้าใช้งานไม่ได้: " + e.message); }
         }
 
@@ -146,6 +149,28 @@
         // ตัวเลขบนจอเป็นแค่การแสดงผล ยอดจริงอยู่ที่เซิร์ฟเวอร์
         setInterval(() => { if (mining) { bal += rate; show(); } }, 1000);
 
+        // เก็บเลขธุรกรรมไว้จนกว่าจะรู้ผล เผื่อปิดหน้าเว็บก่อนยืนยัน
+        const txKey = () => "tve_tx_" + firebase.auth().currentUser.uid;
+        const savedTx = () => { try { return JSON.parse(localStorage.getItem(txKey())) || []; } catch (e) { return []; } };
+        const saveTx = (list) => { try { localStorage.setItem(txKey(), JSON.stringify(list)); } catch (e) {} };
+
+        async function confirmClaim(txHash) {
+            const d = await api("/api/mine", { action: "confirm", txHash });
+            bal = d.balance; rate = d.rate; mining = d.mining; show();
+            if (d.claim !== "pending") saveTx(savedTx().filter((h) => h !== txHash));
+            return d.claim;
+        }
+
+        async function checkSavedTx() {
+            for (const h of savedTx()) { try { await confirmClaim(h); } catch (e) { console.error(e); } }
+        }
+
+        async function resetUnclaimed() {
+            if (!confirm("ลบเหรียญที่ยังไม่ได้โอนเข้ากระเป๋า และหยุดขุด?\nยอดจะหายและโอนไม่ได้อีก")) return;
+            try { await checkSavedTx(); await sync("reset"); alert("รีเซตแล้ว"); }
+            catch (e) { alert("รีเซตไม่สำเร็จ: " + e.message); }
+        }
+
         async function connWallet(){ 
             const p = new ethers.BrowserProvider(window.ethereum); 
             const s = await p.getSigner(); 
@@ -164,15 +189,24 @@
             try {
                 alert("กำลังขอลายเซ็นอนุมัติ...");
                 const data = await api("/api/get-signature", { userAddress });
+                await sync("status");
                 const amountToClaim = BigInt(data.amount);
 
                 const contract = new ethers.Contract("0x19f728d5FbC11771a2519D88971384c8eC9BC133", ["function claimTokens(uint256 totalCumulativeAmount, bytes signature) external"], signer);
                 alert("กำลังส่งธุรกรรม...");
                 const tx = await contract.claimTokens(amountToClaim, data.signature);
-                await tx.wait();
+                saveTx([...savedTx(), tx.hash]);
+                let hash = tx.hash;
+                try { await tx.wait(); }
+                catch (e) {
+                    // ผู้ใช้กดเร่งค่าแก๊สในกระเป๋า เลขธุรกรรมจะเปลี่ยน
+                    if (e.code !== "TRANSACTION_REPLACED" || e.cancelled) throw e;
+                    hash = e.replacement.hash;
+                    saveTx([...savedTx(), hash]);
+                }
                 
-                alert("Coin transferred successfully!");
-                await sync("status");
+                const result = await confirmClaim(hash);
+                alert(result === "ok" ? "Coin transferred successfully!" : "ส่งธุรกรรมแล้ว กำลังรอยืนยัน ยอดจะอัปเดตเมื่อเข้าระบบหรือรีเฟรชอีกครั้ง");
             } catch (err) {
                 console.error(err);
                 alert("Transfer failed: " + err.message);

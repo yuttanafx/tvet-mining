@@ -1,6 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { requireUser, settle, newUser } from "../lib/core.js";
+import { requireUser, settle, newUser, pendingUnits } from "../lib/core.js";
 
 // ADMIN_UIDS = UID ของแอดมิน คั่นด้วย , (ตั้งใน Environment Variables)
 const isAdmin = (uid) => (process.env.ADMIN_UIDS || "").split(",").map((s) => s.trim()).includes(uid);
@@ -25,7 +25,7 @@ export default async function handler(req, res) {
           await snaps[i].ref.create(d).catch((e) => { if (e.code !== 6) throw e; });
         }
         return { uid: u.uid, email: u.email || "", rate: d.rate || 0,
-          balance: (d.minedUnits || 0) / 10000, mining: !!d.startedAt, wallet: d.wallet || "" };
+          balance: pendingUnits(d) / 10000, mining: !!d.startedAt, wallet: d.wallet || "" };
       }));
       return res.status(200).json({ users, next: page.pageToken || null });
     }

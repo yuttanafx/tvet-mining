@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
 import { getFirestore } from "firebase-admin/firestore";
-import { requireUser, settle } from "../lib/core.js";
+import { requireUser, settle, pendingUnits } from "../lib/core.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -20,7 +20,10 @@ export default async function handler(req, res) {
       if (d.wallet && d.wallet !== address) throw new Error("บัญชีนี้ผูกกับกระเป๋าอื่นแล้ว");
       if (w.exists && w.data().uid !== uid) throw new Error("กระเป๋านี้ผูกกับบัญชีอื่นแล้ว");
       const s = settle(d, Date.now());
-      tx.update(userRef, { ...s, wallet: address });
+      if (pendingUnits({ ...d, ...s }) <= 0) throw new Error("ยังไม่มียอดขุด");
+      s.startedAt = null; // หยุดขุดตอนโอน เพื่อให้โอนสำเร็จแล้วยอดเป็น 0
+      // บัญชีที่เพิ่งผูกกระเป๋าครั้งแรกยังไม่เคยโอน (บัญชีเก่าปล่อยว่างไว้)
+      tx.update(userRef, { ...s, wallet: address, ...(d.wallet ? {} : { claimedUnits: 0 }) });
       tx.set(walletRef, { uid });
       return s.minedUnits;
     });
