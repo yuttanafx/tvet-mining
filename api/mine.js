@@ -10,7 +10,7 @@ export default async function handler(req, res) {
     const out = await db.runTransaction(async (tx) => {
       const ref = db.doc(`users/${uid}`);
       const u = await tx.get(ref);
-      if (!u.exists) throw new Error("ยังไม่ได้รับสิทธิ์ขุด");
+      if (!u.exists) throw new Error(`ยังไม่ได้รับสิทธิ์ขุด (สร้างเอกสาร users/${uid})`);
       const d = u.data(), now = Date.now();
       const s = settle(d, now);
       if (action === "start" && !s.startedAt) s.startedAt = now;
