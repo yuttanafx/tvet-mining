@@ -26,7 +26,7 @@ export default async function handler(req, res) {
           await snaps[i].ref.create(d).catch((e) => { if (e.code !== 6) throw e; });
         }
         return { uid: u.uid, email: u.email || "", rate: d.rate || 0,
-          balance: pendingUnits(d) / 10000, mining: !!d.startedAt, wallet: d.wallet || "" };
+          balance: pendingUnits(d) / 10000, mining: !!d.startedAt, wallet: d.wallet || "", walletRequest: d.walletRequest || "" };
       }));
       return res.status(200).json({ users, next: page.pageToken || null });
     }
@@ -71,6 +71,36 @@ export default async function handler(req, res) {
         d = { ...d, ...s };
       });
       return res.status(200).json({ wallet, claimed: chain / 10000, pending: pendingUnits(d) / 10000 });
+    }
+    // คำขอเปลี่ยนกระเป๋า: อนุมัติ หรือปฏิเสธ
+    if (action === "approveWallet" || action === "rejectWallet") {
+      if (typeof uid !== "string" || !uid) return res.status(400).json({ error: "ไม่พบผู้ใช้" });
+      const ref = db.doc(`users/${uid}`);
+      const before = (await ref.get()).data();
+      const next = before?.walletRequest;
+      // แอดมินต้องอนุมัติที่อยู่เดียวกับที่เห็นบนจอ
+      if (!next || next !== req.body.wallet) throw new Error("คำขอเปลี่ยนไปแล้ว กรุณารีเฟรช");
+      if (action === "rejectWallet") {
+        await ref.update({ walletRequest: "" });
+        return res.status(200).json({ ok: true });
+      }
+      const [oldClaimed, newClaimed] = await Promise.all([claimedUnitsOnChain(before.wallet), claimedUnitsOnChain(next)]);
+      if (newClaimed > 0) throw new Error("กระเป๋าใหม่เคยรับเหรียญจากสัญญานี้แล้ว ใช้ไม่ได้");
+      await db.runTransaction(async (tx) => {
+        const newRef = db.doc(`wallets/${next}`);
+        const [u, w] = await Promise.all([tx.get(ref), tx.get(newRef)]);
+        const d = u.data();
+        if (d.walletRequest !== next || d.wallet !== before.wallet) throw new Error("ข้อมูลเปลี่ยนไปแล้ว กรุณารีเฟรช");
+        if (w.exists && w.data().uid !== uid) throw new Error("กระเป๋านี้ผูกกับบัญชีอื่นแล้ว");
+        const s = settle(d, Date.now());
+        // หักยอดที่โอนแล้วออก (ใช้ค่าที่มากกว่าระหว่างเว็บกับเชน) กันจ่ายซ้ำ
+        const claimed = Math.max(d.claimedUnits || 0, oldClaimed);
+        tx.update(ref, { minedUnits: Math.max(0, s.minedUnits - claimed), claimedUnits: 0,
+          startedAt: null, wallet: next, walletRequest: "" });
+        tx.delete(db.doc(`wallets/${d.wallet}`));
+        tx.set(newRef, { uid });
+      });
+      return res.status(200).json({ ok: true });
     }
     res.status(400).json({ error: "คำสั่งไม่ถูกต้อง" });
   } catch (e) {
