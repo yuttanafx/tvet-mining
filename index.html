@@ -29,16 +29,29 @@
         .contract-label { font-weight: bold; color: #fbbf24; font-size: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
         .token-info-text { color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 10px; margin-top: 1px; }
         .btn-add-token-bottom { background: linear-gradient(135deg, #8247e5 0%, #6326c7 100%); color: #ffffff; border: none; padding: 5px 8px; font-size: 9px; font-weight: bold; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); transition: all 0.2s; white-space: nowrap; }
-        .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #090d16; display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 20px; box-sizing: border-box; }
-        .login-box { background: rgba(17, 24, 39, 0.95); border: 1px solid #f59e0b; border-radius: 20px; padding: 25px 20px; width: 100%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+        .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #06182e; overflow: hidden; display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 20px; box-sizing: border-box; }
+        .login-box { background: rgba(6, 24, 40, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(159, 243, 208, 0.5); border-radius: 20px; padding: 25px 20px; width: 100%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
         .input-field { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.4); color: #ffffff; font-size: 14px; box-sizing: border-box; margin-bottom: 10px; }
         .btn-login { background: linear-gradient(90deg, #f59e0b 0%, #d97706 100%); color: #000000; font-weight: bold; width: 100%; padding: 12px; border-radius: 10px; border: none; cursor: pointer; }
+        .login-overlay::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(3,14,24,.25), rgba(3,14,24,.6)), url("/bg.jpg") center / cover no-repeat, url("/bg-carbon.svg") center / cover no-repeat; animation: zoom 24s ease-in-out infinite alternate; }
+        .login-box { position: relative; z-index: 1; max-height: 100%; overflow-y: auto; }
+        .co2 { position: absolute; top: -60px; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; border: 1px solid #9ff3d0; background: rgba(159,243,208,.15); color: #fff; font-size: 12px; font-weight: bold; pointer-events: none; opacity: 0; animation: sink 12s linear infinite; }
+        @keyframes zoom { to { transform: scale(1.15) translateX(-3%); } }
+        @keyframes sink { 10% { opacity: .9; } 70% { opacity: .6; } 100% { opacity: 0; transform: translate(30px, 100vh) scale(.3); } }
+        @media (prefers-reduced-motion: reduce) { .login-overlay::before { animation: none; } .co2 { display: none; } }
     </style>
 </head>
 <body>
     <div id="loginSection" class="login-overlay">
+        <span class="co2" style="left:6%; animation-delay:0s;">CO₂</span>
+        <span class="co2" style="left:22%; animation-delay:5s;">CO₂</span>
+        <span class="co2" style="left:40%; animation-delay:9s;">CO₂</span>
+        <span class="co2" style="left:63%; animation-delay:2s;">CO₂</span>
+        <span class="co2" style="left:78%; animation-delay:7s;">CO₂</span>
+        <span class="co2" style="left:88%; animation-delay:11s;">CO₂</span>
         <div class="login-box">
-            <div style="font-size:20px; color:#f59e0b; margin-bottom:20px;">TVET ENERGY MINING</div>
+            <h1 style="font-size:22px; color:#fff; margin:0 0 4px;">TVET ENERGY Carbon Footprint</h1>
+            <p style="font-size:13px; color:#9ff3d0; margin:0 0 18px;">ร่วมลดการปล่อยก๊าซคาร์บอนไดออกไซด์</p>
             <input type="text" id="userInput" class="input-field" placeholder="Email or Username">
             <input type="password" id="passInput" class="input-field" placeholder="Password">
             <button class="btn-login" onclick="loginAction()">Login to carboncredit refund station.</button>
