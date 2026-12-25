@@ -1,3 +1,4 @@
+import { ethers } from "ethers";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { requireUser, settle, newUser, pendingUnits, resetUnclaimed, applyClaim } from "../lib/core.js";
@@ -10,6 +11,20 @@ export default async function handler(req, res) {
     const action = req.body?.action;
     const db = getFirestore();
     const { email } = await getAuth().getUser(uid);
+    // สมาชิกขอเปลี่ยนกระเป๋า: บันทึกคำขอไว้ให้แอดมินอนุมัติ
+    if (action === "requestWallet") {
+      if (!ethers.isAddress(req.body.newWallet)) throw new Error("ที่อยู่กระเป๋าไม่ถูกต้อง");
+      const address = ethers.getAddress(req.body.newWallet);
+      const ref = db.doc(`users/${uid}`);
+      const d = (await ref.get()).data();
+      if (!(d?.rate > 0)) throw new Error("บัญชีนี้ยังไม่ได้รับอนุมัติ หรือถูกระงับ กรุณาติดต่อแอดมิน");
+      if (!d.wallet) throw new Error("ยังไม่ได้ผูกกระเป๋า กดโอนด้วยกระเป๋าใหม่ได้เลย");
+      if (d.wallet === address) throw new Error("เป็นกระเป๋าเดิมอยู่แล้ว");
+      const w = await db.doc(`wallets/${address}`).get();
+      if (w.exists && w.data().uid !== uid) throw new Error("กระเป๋านี้ผูกกับบัญชีอื่นแล้ว");
+      await ref.update({ walletRequest: address });
+      return res.status(200).json({ ok: true });
+    }
     let claim = null;
     if (action === "confirm") {
       const snap = await db.doc(`users/${uid}`).get();
