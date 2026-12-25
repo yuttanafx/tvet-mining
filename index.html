@@ -42,6 +42,7 @@
             <input type="text" id="userInput" class="input-field" placeholder="Email or Username">
             <input type="password" id="passInput" class="input-field" placeholder="Password">
             <button class="btn-login" onclick="loginAction()">Login to carboncredit refund station.</button>
+            <button class="btn-login" style="margin-top:8px; background:#374151; color:#fff;" onclick="registerAction()">สมัครสมาชิก (Register)</button>
         </div>
     </div>
     <div class="app-container">
@@ -108,6 +109,16 @@
                 document.getElementById("currentLoggedUser").innerText = u;
                 fetchChain();
             } catch (e) { alert("Login failed: " + e.message); }
+        }
+
+        async function registerAction() {
+            const email = document.getElementById("userInput").value.trim().toLowerCase(), p = document.getElementById("passInput").value;
+            if (!email.includes("@") || p.length < 6) return alert("กรอกอีเมลจริง และรหัสผ่านอย่างน้อย 6 ตัว");
+            try {
+                await firebase.auth().createUserWithEmailAndPassword(email, p);
+                await loginAction();
+                if (rate === 0) alert("สมัครสำเร็จ รอแอดมินอนุมัติการขุด");
+            } catch (e) { alert("สมัครไม่สำเร็จ: " + e.message); }
         }
 
         async function toggleMining() {
