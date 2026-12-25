@@ -1,6 +1,7 @@
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { requireUser, settle, newUser, pendingUnits } from "../lib/core.js";
+import { claimedUnitsOnChain } from "../lib/claim.js";
 
 // ADMIN_UIDS = UID ของแอดมิน คั่นด้วย , (ตั้งใน Environment Variables)
 const isAdmin = (uid) => (process.env.ADMIN_UIDS || "").split(",").map((s) => s.trim()).includes(uid);
@@ -43,6 +44,33 @@ export default async function handler(req, res) {
         tx.update(ref, { ...s, rate: units / 10000 });
       });
       return res.status(200).json({ ok: true });
+    }
+    // รีเซตกระเป๋าสมาชิก: walletInfo = ดูอย่างเดียว, resetPrep = ก่อนส่งธุรกรรม, resetDone = หลังสัญญารีเซตแล้ว
+    if (["walletInfo", "resetPrep", "resetDone"].includes(action)) {
+      if (typeof uid !== "string" || !uid) return res.status(400).json({ error: "ไม่พบผู้ใช้" });
+      const ref = db.doc(`users/${uid}`);
+      const wallet = (await ref.get()).data()?.wallet;
+      if (!wallet) throw new Error("ผู้ใช้นี้ยังไม่ได้ผูกกระเป๋า");
+      const chain = await claimedUnitsOnChain(wallet);
+      if (action === "resetDone" && chain !== 0) throw new Error("บนเชนยังไม่ถูกรีเซต");
+      let d;
+      await db.runTransaction(async (tx) => {
+        d = (await tx.get(ref)).data();
+        if (action === "walletInfo") return;
+        const s = { ...settle(d, Date.now()), startedAt: null };
+        if (action === "resetPrep") {
+          // บันทึกยอดที่โอนไปแล้วจริงก่อน กันจ่ายซ้ำ
+          s.claimedUnits = Math.max(d.claimedUnits || 0, chain);
+          s.minedUnits = Math.max(s.minedUnits, s.claimedUnits);
+        } else {
+          // สัญญานับใหม่จาก 0: เหลือเฉพาะยอดที่ยังไม่โอน
+          s.minedUnits = pendingUnits({ ...d, ...s });
+          s.claimedUnits = 0;
+        }
+        tx.update(ref, s);
+        d = { ...d, ...s };
+      });
+      return res.status(200).json({ wallet, claimed: chain / 10000, pending: pendingUnits(d) / 10000 });
     }
     res.status(400).json({ error: "คำสั่งไม่ถูกต้อง" });
   } catch (e) {
