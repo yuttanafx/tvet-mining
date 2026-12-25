@@ -36,6 +36,11 @@
         .login-overlay::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(3,14,24,.25), rgba(3,14,24,.6)), url("/bg.jpg") center / cover no-repeat, url("/bg-carbon.svg") center / cover no-repeat; animation: zoom 24s ease-in-out infinite alternate; }
         .login-box { position: relative; z-index: 1; max-height: 100%; overflow-y: auto; }
         .co2 { position: absolute; top: -60px; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; border: 1px solid #9ff3d0; background: rgba(159,243,208,.15); color: #fff; font-size: 12px; font-weight: bold; pointer-events: none; opacity: 0; animation: sink 12s linear infinite; }
+        @media (orientation: portrait) {
+            .login-overlay { align-items: flex-end !important; }
+            .login-overlay::before { background-size: cover, 100% auto, 0 0; background-position: center, top center, center; animation-name: breathe; transform-origin: top center; }
+        }
+        @keyframes breathe { to { transform: scale(1.08); } }
         @keyframes zoom { to { transform: scale(1.15) translateX(-3%); } }
         @keyframes sink { 10% { opacity: .9; } 70% { opacity: .6; } 100% { opacity: 0; transform: translate(30px, 100vh) scale(.3); } }
         @media (prefers-reduced-motion: reduce) { .login-overlay::before { animation: none; } .co2 { display: none; } }
