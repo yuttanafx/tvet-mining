@@ -39,7 +39,7 @@
     <div id="loginSection" class="login-overlay">
         <div class="login-box">
             <div style="font-size:20px; color:#f59e0b; margin-bottom:20px;">TVET ENERGY MINING</div>
-            <input type="text" id="userInput" class="input-field" placeholder="Username">
+            <input type="text" id="userInput" class="input-field" placeholder="Email or Username">
             <input type="password" id="passInput" class="input-field" placeholder="Password">
             <button class="btn-login" onclick="loginAction()">Login to carboncredit refund station.</button>
         </div>
@@ -102,7 +102,7 @@
         async function loginAction() {
             const u = document.getElementById("userInput").value.trim().toLowerCase(), p = document.getElementById("passInput").value;
             try {
-                await firebase.auth().signInWithEmailAndPassword(u + "@tvet.local", p);
+                await firebase.auth().signInWithEmailAndPassword(u.includes("@") ? u : u + "@tvet.local", p);
                 await sync("status");
                 document.getElementById("loginSection").style.display = "none";
                 document.getElementById("currentLoggedUser").innerText = u;
