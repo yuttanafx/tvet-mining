@@ -43,6 +43,7 @@
             <input type="password" id="passInput" class="input-field" placeholder="Password">
             <button class="btn-login" onclick="loginAction()">Login to carboncredit refund station.</button>
             <button class="btn-login" style="margin-top:8px; background:#374151; color:#fff;" onclick="registerAction()">สมัครสมาชิก (Register)</button>
+            <a href="/admin" style="display:block; margin-top:12px; font-size:12px; color:#9ca3af;">สำหรับแอดมิน</a>
         </div>
     </div>
     <div class="app-container">
@@ -108,7 +109,7 @@
                 document.getElementById("loginSection").style.display = "none";
                 document.getElementById("currentLoggedUser").innerText = u;
                 fetchChain();
-            } catch (e) { alert("Login failed: " + e.message); }
+            } catch (e) { await firebase.auth().signOut(); alert("เข้าใช้งานไม่ได้: " + e.message); }
         }
 
         async function registerAction() {
@@ -117,7 +118,6 @@
             try {
                 await firebase.auth().createUserWithEmailAndPassword(email, p);
                 await loginAction();
-                if (rate === 0) alert("สมัครสำเร็จ รอแอดมินอนุมัติการขุด");
             } catch (e) { alert("สมัครไม่สำเร็จ: " + e.message); }
         }
 

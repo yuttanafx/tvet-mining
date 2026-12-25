@@ -1,5 +1,6 @@
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { requireUser, settle } from "../lib/core.js";
+import { requireUser, settle, newUser } from "../lib/core.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -7,17 +8,22 @@ export default async function handler(req, res) {
     const uid = await requireUser(req);
     const action = req.body?.action;
     const db = getFirestore();
+    const { email } = await getAuth().getUser(uid);
     const out = await db.runTransaction(async (tx) => {
       const ref = db.doc(`users/${uid}`);
       const u = await tx.get(ref);
-      if (!u.exists) throw new Error(`ยังไม่ได้รับสิทธิ์ขุด (สร้างเอกสาร users/${uid})`);
-      const d = u.data(), now = Date.now();
+      // สมาชิกใหม่: สร้างเอกสารให้อัตโนมัติ
+      const d = u.exists ? u.data() : newUser(email);
+      const now = Date.now();
       const s = settle(d, now);
       if (action === "start" && !s.startedAt) s.startedAt = now;
       if (action === "stop") s.startedAt = null;
-      tx.update(ref, s);
-      return { balance: s.minedUnits / 10000, mining: !!s.startedAt, rate: d.rate };
+      if (!(d.rate > 0)) s.startedAt = null;
+      tx.set(ref, { ...d, ...s });
+      return { approved: d.rate > 0, balance: s.minedUnits / 10000, mining: !!s.startedAt, rate: d.rate };
     });
+    // ตรวจหลัง transaction เพื่อให้เอกสารสมาชิกใหม่ถูกบันทึกก่อน
+    if (!out.approved) return res.status(403).json({ error: "บัญชีนี้ยังไม่ได้รับอนุมัติ หรือถูกระงับ กรุณาติดต่อแอดมิน" });
     res.status(200).json(out);
   } catch (e) {
     res.status(403).json({ error: e.message });

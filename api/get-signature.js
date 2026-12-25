@@ -16,6 +16,7 @@ export default async function handler(req, res) {
       const [u, w] = await Promise.all([tx.get(userRef), tx.get(walletRef)]);
       if (!u.exists) throw new Error("ยังไม่ได้รับสิทธิ์ขุด");
       const d = u.data();
+      if (!(d.rate > 0)) throw new Error("บัญชีนี้ยังไม่ได้รับอนุมัติ หรือถูกระงับ กรุณาติดต่อแอดมิน");
       if (d.wallet && d.wallet !== address) throw new Error("บัญชีนี้ผูกกับกระเป๋าอื่นแล้ว");
       if (w.exists && w.data().uid !== uid) throw new Error("กระเป๋านี้ผูกกับบัญชีอื่นแล้ว");
       const s = settle(d, Date.now());
