@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>TVET Telegram Private Mining</title>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #090d16; }
@@ -69,62 +71,51 @@
                 </div>
                 <button class="btn-add-token-bottom" onclick="addTokenManual()">+ Add reward storage TVE</button>
             </div>
-            <button class="btn" style="background: #374151; color: #ffffff; font-size: 10px; margin-top: 5px; width:100%;" onclick="resetMining()">🔄 Reset mining (Use when there is a problem)</button>
         </div>
     </div>
     <script>
-        let user = null, bR = 0, bal = 0, intV = null;
+        // ใส่ค่าจาก Firebase Console > Project settings
+        firebase.initializeApp({ apiKey: "YOUR_API_KEY", authDomain: "tvet-mining.firebaseapp.com", projectId: "tvet-mining" });
+        let bal = 0, rate = 0, mining = false;
 
-        // ฟังก์ชันดึงข้อมูลสมาชิกจาก LocalStorage ที่ตั้งไว้จากหน้า Admin
-        function getDB() {
-            let db = localStorage.getItem("tvet_user_db");
-            if (!db) {
-                // ค่าเริ่มต้นกรณีเปิดครั้งแรกแล้วยังไม่ได้ไปหน้า admin
-                return { "tvetech": { pass: "tve2026", rate: 0.0100 } };
-            }
-            return JSON.parse(db);
+        async function api(path, body) {
+            const token = await firebase.auth().currentUser.getIdToken();
+            const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+            const data = await r.json();
+            if (!r.ok) throw new Error(data.error || "error");
+            return data;
         }
 
-        function loginAction() {
-            let u = document.getElementById("userInput").value.trim().toLowerCase(), p = document.getElementById("passInput").value.trim();
-            let DB = getDB(); // เรียกข้อมูลล่าสุด
-
-            if(DB[u] && DB[u].pass === p) { 
-                user = u; 
-                bR = DB[u].rate; 
-                document.getElementById("loginSection").style.display = "none"; 
-                document.getElementById("currentLoggedUser").innerText = u; 
-                document.getElementById("rateDisplay").innerText = bR.toFixed(4) + " TVE / second"; 
-                loadBal(); 
-                fetchChain(); 
-            }
-            else { alert("The username or password is incorrect."); }
-        }
-
-        function loadBal(){ 
-            let savedBal = localStorage.getItem("tvet_user_bal_" + user) || "0";
-            bal = parseFloat(savedBal);
+        function show() {
             document.getElementById("balanceDisplay").innerText = bal.toFixed(4);
+            document.getElementById("rateDisplay").innerText = rate.toFixed(4) + " TVE / second";
+            const btn = document.getElementById("mineBtn");
+            btn.innerText = mining ? "Stop Carbon Credits (Stop)" : "Start calculating carbon credits. (Start)";
+            btn.className = mining ? "btn btn-stop" : "btn btn-primary";
         }
 
-        function toggleMining() {
-            const btn = document.getElementById("mineBtn");
-            if(intV) { 
-                clearInterval(intV); 
-                intV = null; 
-                btn.innerText = "Start calculating carbon credits. (Start)"; 
-                btn.className = "btn btn-primary"; 
-            }
-            else { 
-                intV = setInterval(()=>{ 
-                    bal += bR; 
-                    document.getElementById("balanceDisplay").innerText = bal.toFixed(4); 
-                    localStorage.setItem("tvet_user_bal_" + user, bal); 
-                }, 1000); 
-                btn.innerText = "Stop Carbon Credits (Stop)"; 
-                btn.className = "btn btn-stop"; 
-            }
+        async function sync(action) {
+            const d = await api("/api/mine", { action });
+            bal = d.balance; rate = d.rate; mining = d.mining; show();
         }
+
+        async function loginAction() {
+            const u = document.getElementById("userInput").value.trim().toLowerCase(), p = document.getElementById("passInput").value;
+            try {
+                await firebase.auth().signInWithEmailAndPassword(u + "@tvet.local", p);
+                await sync("status");
+                document.getElementById("loginSection").style.display = "none";
+                document.getElementById("currentLoggedUser").innerText = u;
+                fetchChain();
+            } catch (e) { alert("Login failed: " + e.message); }
+        }
+
+        async function toggleMining() {
+            try { await sync(mining ? "stop" : "start"); } catch (e) { alert(e.message); }
+        }
+
+        // ตัวเลขบนจอเป็นแค่การแสดงผล ยอดจริงอยู่ที่เซิร์ฟเวอร์
+        setInterval(() => { if (mining) { bal += rate; show(); } }, 1000);
 
         async function connWallet(){ 
             const p = new ethers.BrowserProvider(window.ethereum); 
@@ -142,41 +133,20 @@
             const userAddress = await signer.getAddress();
             
             try {
-                const amountToClaim = ethers.parseUnits(bal.toFixed(4), 18);
                 alert("กำลังขอลายเซ็นอนุมัติ...");
-                const response = await fetch("https://tvet-mining.vercel.app/api/get-signature", { 
-                    method: "POST", 
-                    headers: { 'Content-Type': 'application/json' }, 
-                    body: JSON.stringify({ userAddress, amount: amountToClaim.toString() }) 
-                });
-                const data = await response.json();
-                
-                if (!data.signature) throw new Error(data.error || "ไม่ได้ลายเซ็น");
-                
+                const data = await api("/api/get-signature", { userAddress });
+                const amountToClaim = BigInt(data.amount);
+
                 const contract = new ethers.Contract("0x19f728d5FbC11771a2519D88971384c8eC9BC133", ["function claimTokens(uint256 totalCumulativeAmount, bytes signature) external"], signer);
                 alert("กำลังส่งธุรกรรม...");
                 const tx = await contract.claimTokens(amountToClaim, data.signature);
                 await tx.wait();
                 
                 alert("Coin transferred successfully!");
-                bal = 0;
-                localStorage.setItem("tvet_user_bal_" + user, 0);
-                document.getElementById("balanceDisplay").innerText = "0.0000";
+                await sync("status");
             } catch (err) {
                 console.error(err);
                 alert("Transfer failed: " + err.message);
-            }
-        }
-
-        function resetMining() {
-            if(confirm("ยืนยันการล้างข้อมูล? (ยอดเงินที่ยังไม่กด Claim จะถูกล้างเป็น 0)")) {
-                if (user) {
-                    localStorage.removeItem("tvet_user_bal_" + user);
-                    alert("รีเซ็ตข้อมูลของ " + user + " เรียบร้อยแล้ว");
-                    location.reload();
-                } else {
-                    alert("กรุณาล็อกอินก่อนทำการรีเซ็ต");
-                }
             }
         }
 
